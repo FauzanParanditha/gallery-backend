@@ -40,6 +40,46 @@ export const AlbumRepo = {
       },
     });
   },
+  // Detail aman untuk konsumsi publik: TANPA accessCode & shareLinks,
+  // hanya foto yang sudah processed, plus flag privacy yang aman.
+  findPublicById(id: string) {
+    return prisma.album.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        slug: true,
+        title: true,
+        description: true,
+        eventDate: true,
+        coverPhotoId: true,
+        isPublished: true,
+        createdAt: true,
+        updatedAt: true,
+        albumTag: true,
+        photos: {
+          where: { status: "processed" },
+          select: {
+            id: true,
+            keyThumb: true,
+            width: true,
+            height: true,
+            caption: true,
+            isFeatured: true,
+            sortOrder: true,
+          },
+          orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        },
+        albumPrivacy: {
+          select: {
+            isPublic: true,
+            allowDownload: true,
+            allowShare: true,
+            watermarkOn: true,
+          },
+        },
+      },
+    });
+  },
   findBySlug(slug: string) {
     return prisma.album.findUnique({
       where: { slug },

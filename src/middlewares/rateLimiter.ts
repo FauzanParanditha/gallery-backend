@@ -1,20 +1,44 @@
-import rateLimit from "express-rate-limit";
+import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 
 import type { NextFunction, Request, Response } from "express";
 import { RateLimiterMemory, RateLimiterRedis } from "rate-limiter-flexible";
 import { createClient } from "redis";
 
-export const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 100 }); // sesuaikan
+/**
+ * Rate limit login yang ketat: maksimal 8 percobaan per 15 menit.
+ * - Kunci berbasis IP + email supaya penyerang tidak bisa mengunci akun orang
+ *   lain hanya dengan menebak email dari IP berbeda, sekaligus membatasi
+ *   brute-force per akun.
+ * - skipSuccessfulRequests: login yang berhasil tidak dihitung, jadi limiter
+ *   efektif menghitung KEGAGALAN (lockout progresif sederhana per akun/IP).
+ */
+export const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 8,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req: Request) => {
+    const email =
+      typeof req.body?.email === "string"
+        ? req.body.email.toLowerCase().trim()
+        : "noemail";
+    // ipKeyGenerator menormalkan IPv6 sesuai rekomendasi express-rate-limit
+    return `${ipKeyGenerator(req.ip ?? "unknown")}:${email}`;
+  },
+  message: {
+    error: "TooManyRequests",
+    message: "Terlalu banyak percobaan login. Coba lagi nanti.",
+  },
+});
 
 const redis = createClient({ url: process.env.REDIS_URL });
 redis.on("error", (e) => console.error("Redis error", e));
 redis.connect(); // fire-and-forget
 
 function clientIp(req: Request) {
-  const xf = (req.headers["x-forwarded-for"] as string) || "";
-  return (
-    xf.split(",")[0].trim() || req.ip || req.socket.remoteAddress || "unknown"
-  );
+  // req.ip sudah menghormati konfigurasi "trust proxy" di app.ts.
+  return req.ip || req.socket.remoteAddress || "unknown";
 }
 
 /* -------------------- PUBLIC DOWNLOAD (direct) -------------------- */

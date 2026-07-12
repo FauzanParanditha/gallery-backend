@@ -9,7 +9,16 @@ async function presignedDownloadViaShare(
 ) {
   const link = await prisma.shareLink.findUnique({
     where: { slug },
-    select: { id: true, albumId: true, expiresAt: true },
+    select: {
+      id: true,
+      albumId: true,
+      expiresAt: true,
+      album: {
+        select: {
+          albumPrivacy: { select: { allowShare: true, allowDownload: true } },
+        },
+      },
+    },
   });
   if (!link) throw NotFound("Share link tidak ditemukan");
   if (link.expiresAt && link.expiresAt < new Date()) {
@@ -17,6 +26,12 @@ async function presignedDownloadViaShare(
     e.status = 410;
     throw e;
   }
+
+  // Hormati flag privacy album (default: diizinkan bila belum diatur).
+  const privacy = link.album?.albumPrivacy;
+  if (privacy?.allowShare === false) throw Forbidden("Share dinonaktifkan");
+  if (privacy?.allowDownload === false)
+    throw Forbidden("Unduhan dinonaktifkan");
 
   // Foto milik album & processed
   const photo = await prisma.photo.findFirst({
@@ -64,13 +79,23 @@ export const PublicService = {
         keyOriginal: true,
         status: true,
         mimeType: true,
-        album: { select: { isPublished: true } },
+        album: {
+          select: {
+            isPublished: true,
+            albumPrivacy: { select: { isPublic: true, allowDownload: true } },
+          },
+        },
       },
     });
     if (!photo) throw NotFound("Foto tidak ditemukan");
     if (photo.status !== "processed") throw Forbidden("Foto belum siap");
     if (!photo.album?.isPublished)
       throw Forbidden("Album belum dipublikasikan");
+    // Hormati flag privacy album (default: diizinkan bila belum diatur).
+    const privacy = photo.album?.albumPrivacy;
+    if (privacy?.isPublic === false) throw Forbidden("Album bersifat privat");
+    if (privacy?.allowDownload === false)
+      throw Forbidden("Unduhan dinonaktifkan");
     if (!photo.keyOriginal) throw BadRequest("Key file tidak tersedia");
 
     const url = await presignGet(photo.keyOriginal, 180);

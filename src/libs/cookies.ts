@@ -1,9 +1,13 @@
+import { isProd } from "@/config/env";
 import { Response } from "express";
 
 const ACCESS_COOKIE = "token";
 const REFRESH_COOKIE = "refresh_token";
 
 export const cookieNames = { ACCESS_COOKIE, REFRESH_COOKIE };
+
+// Di produksi cookie WAJIB Secure (jangan hanya bergantung pada COOKIE_SECURE).
+const SECURE_COOKIE = isProd || process.env.COOKIE_SECURE === "true";
 
 export function setAuthCookies(
   res: Response,
@@ -13,7 +17,7 @@ export function setAuthCookies(
   const common = {
     httpOnly: true,
     sameSite: "lax" as const,
-    secure: process.env.COOKIE_SECURE === "true",
+    secure: SECURE_COOKIE,
     domain: process.env.COOKIE_DOMAIN || undefined,
     path: "/",
   };
@@ -30,7 +34,7 @@ export function clearAuthCookies(res: Response) {
   const opts = {
     httpOnly: true,
     sameSite: "lax" as const,
-    secure: process.env.COOKIE_SECURE === "true",
+    secure: SECURE_COOKIE,
     domain: process.env.COOKIE_DOMAIN || undefined,
     path: "/",
   };

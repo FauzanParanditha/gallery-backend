@@ -17,8 +17,8 @@
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^8.4.0",
-    "@aws-sdk/client-s3": "^3.985.0",
-    "@aws-sdk/s3-request-presigner": "3.914.0",
+    "@aws-sdk/client-s3": "^3.1085.0",
+    "@aws-sdk/s3-request-presigner": "3.1085.0",
     "@prisma/client": "6.17.1",
     "@types/compression": "^1.8.1",
     "@types/cors": "^2.8.19",
@@ -35,7 +35,7 @@
     "dotenv": "^17.2.4",
     "express": "^5.2.1",
     "express-basic-auth": "^1.2.1",
-    "express-rate-limit": "^8.2.2",
+    "express-rate-limit": "^8.5.2",
     "helmet": "^8.1.0",
     "hpp": "^0.2.3",
     "ioredis": "^5.9.2",
@@ -48,7 +48,7 @@
     "redis": "^5.10.0",
     "sharp": "^0.34.5",
     "swagger-ui-express": "^5.0.1",
-    "undici": "^7.24.0",
+    "undici": "^8.7.0",
     "zod": "^4.3.6",
     "zod-to-openapi": "^0.2.1"
   },

@@ -1,4 +1,4 @@
-import { ENV } from "@/config/env";
+import { ENV, isProd } from "@/config/env";
 import {
   DeleteObjectCommand,
   GetObjectCommand,
@@ -47,66 +47,57 @@ async function logResolvedEndpoint(client: S3Client) {
       ep?.hostname ?? ep?.host ?? ep?.url?.hostname ?? "unknown-host";
     const port = ep?.port ? `:${ep.port}` : "";
     const path = ep?.path ?? ep?.url?.pathname ?? "";
-    // Gunakan console agar tetap tampil meski logger di-set filtering
-    console.log(
-      "[S3 DEBUG] endpoint =",
-      `${protocol}://${hostname}${port}${path}`
+    logger.debug(
+      { endpoint: `${protocol}://${hostname}${port}${path}` },
+      "[S3] resolved endpoint"
     );
-    console.log(
-      "[S3 DEBUG] forcePathStyle =",
-      (client as any).config.forcePathStyle
+    logger.debug(
+      { forcePathStyle: (client as any).config.forcePathStyle },
+      "[S3] forcePathStyle"
     );
   } catch (e) {
-    console.log("[S3 DEBUG] endpoint resolver error:", e);
+    logger.debug({ err: String(e) }, "[S3] endpoint resolver error");
   }
 }
 
 // Panggil logging endpoint hanya di non-production
-if (process.env.NODE_ENV !== "production") {
+if (!isProd) {
   // Tidak blocking init; cukup fire-and-forget
   void logResolvedEndpoint(s3);
 }
 
 /* =========================
- * (2) Middleware untuk melog URL request final
+ * (2) Middleware untuk melog URL request final (hanya non-produksi)
  *   - Terpasang di step "finalizeRequest" supaya URL sudah final (post-serialize)
+ *   - JANGAN pernah melog query string: bisa mengandung signature presigned.
  * ========================= */
-s3.middlewareStack.add(
-  (next: any, ctx: any) => async (args: any) => {
-    const res = await next(args);
-    try {
-      const req: any = args?.request; // NodeHttpHandler request
-      if (req?.protocol && req?.hostname) {
-        const port = req.port ? `:${req.port}` : "";
-        const path = req.path || req.pathname || "";
-        const cmd = ctx?.commandName || "UnknownCommand";
-        console.log(
-          "[S3 DEBUG] request URL:",
-          `${req.protocol}//${req.hostname}${port}${path}`,
-          "| cmd:",
-          cmd
-        );
+if (!isProd) {
+  s3.middlewareStack.add(
+    (next: any, ctx: any) => async (args: any) => {
+      const res = await next(args);
+      try {
+        const req: any = args?.request; // NodeHttpHandler request
+        if (req?.protocol && req?.hostname) {
+          const port = req.port ? `:${req.port}` : "";
+          // Buang query string (menghindari kebocoran signature).
+          const rawPath = req.path || req.pathname || "";
+          const path = String(rawPath).split("?")[0];
+          const cmd = ctx?.commandName || "UnknownCommand";
+          logger.debug(
+            {
+              url: `${req.protocol}//${req.hostname}${port}${path}`,
+              cmd,
+            },
+            "[S3] request"
+          );
+        }
+      } catch {
+        // noop
       }
-    } catch {
-      // noop
-    }
-    return res;
-  },
-  { step: "finalizeRequest" }
-);
-
-/* =========================
- * (3) Helper untuk memeriksa hasil presign
- * ========================= */
-function inspectSignedUrl(url: string, label: string) {
-  try {
-    const u = new URL(url);
-    console.log(`[PRESIGN INSPECT] (${label}) host :`, u.host);
-    console.log(`[PRESIGN INSPECT] (${label}) path :`, u.pathname);
-    console.log(`[PRESIGN INSPECT] (${label}) query:`, u.search);
-  } catch (e) {
-    console.log(`[PRESIGN INSPECT] (${label}) failed to parse:`, e);
-  }
+      return res;
+    },
+    { step: "finalizeRequest" }
+  );
 }
 
 // ---------- Helpers ----------

@@ -1,3 +1,4 @@
+import { ENV } from "@/config/env";
 import { corsMw } from "@/middlewares/cors";
 import { errorHandler, notFoundHandler } from "@/middlewares/errorHandler";
 import { requestId } from "@/middlewares/requestId";
@@ -11,6 +12,10 @@ import { healthRouter } from "./routes/health.routes";
 
 export function createApp() {
   const app = express();
+
+  // Percayai proxy di depan aplikasi (mis. nginx / load balancer) agar req.ip
+  // dan X-Forwarded-For diproses aman oleh Express & rate limiter.
+  app.set("trust proxy", ENV.TRUST_PROXY);
 
   app.use(helmet({ crossOriginResourcePolicy: false }));
   app.use(hpp());

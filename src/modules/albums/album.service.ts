@@ -56,6 +56,19 @@ export const AlbumService = {
     if (!album) throw NotFound("Album tidak ditemukan");
     return album;
   },
+  // Detail publik: hormati isPublished & albumPrivacy.isPublic.
+  // Album tak terbit / privat -> 404 (tidak membocorkan keberadaannya).
+  // Tidak pernah mengembalikan accessCode maupun shareLinks.
+  async publicDetail(id: string) {
+    const album = await AlbumRepo.findPublicById(id);
+    if (!album) throw NotFound("Album tidak ditemukan");
+
+    const isPublic = album.albumPrivacy?.isPublic ?? true;
+    if (!album.isPublished || !isPublic) {
+      throw NotFound("Album tidak ditemukan");
+    }
+    return album;
+  },
   async update(id: string, input: UpdateAlbumInput) {
     await AlbumService.detail(id);
     return AlbumRepo.update(id, {

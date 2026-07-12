@@ -6,15 +6,13 @@ export const ShareService = {
   async createAlbumShareLink(albumId: string, note?: string, expiresAt?: Date) {
     const album = await prisma.album.findUnique({
       where: { id: albumId },
-
-      // ADD ON:
-      // include: { albumPrivacy: true },
+      include: { albumPrivacy: { select: { allowShare: true } } },
     });
     if (!album) throw NotFound("Album tidak ditemukan");
 
-    // ADD ON:
-    // const privacy = album.albumPrivacy ?? { allowShare: true };
-    // if (privacy.allowShare === false) throw Forbidden("Share dinonaktifkan");
+    // Hormati flag allowShare (default: diizinkan bila belum diatur).
+    if (album.albumPrivacy?.allowShare === false)
+      throw Forbidden("Share dinonaktifkan");
 
     const slug = randomSlug(16);
     const link = await prisma.shareLink.create({
@@ -26,25 +24,17 @@ export const ShareService = {
   async getAlbumByShareSlug(slug: string) {
     const link = await prisma.shareLink.findUnique({
       where: { slug },
-
-      // ADD ON:
-      // include: {
-      //   album: {
-      //     include: {
-      //       albumPrivacy: true,
-      //       photos: { orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] },
-      //     },
-      //   },
-      // },
+      include: {
+        album: { select: { albumPrivacy: { select: { allowShare: true } } } },
+      },
     });
     if (!link) throw NotFound("Share link tidak ditemukan");
     if (link.expiresAt && link.expiresAt < new Date())
       throw Forbidden("Share link kedaluwarsa");
 
-    // ADD ON:
-    // const album = link.album;
-    // const privacy = album.albumPrivacy ?? { allowShare: true };
-    // if (privacy.allowShare === false) throw Forbidden("Share dinonaktifkan");
+    // Hormati flag allowShare (default: diizinkan bila belum diatur).
+    if (link.album?.albumPrivacy?.allowShare === false)
+      throw Forbidden("Share dinonaktifkan");
 
     const album = await prisma.album.findUnique({
       where: { id: link.albumId },

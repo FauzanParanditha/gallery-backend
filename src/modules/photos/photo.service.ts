@@ -1,4 +1,5 @@
-import { NotFound } from "@/libs/errors";
+import { BadRequest, NotFound } from "@/libs/errors";
+import { logger } from "@/libs/logger";
 import { imageQueue } from "@/libs/queue";
 import { deleteObjectsBulk, presignPut } from "@/libs/s3";
 import { rewritePresignForTest } from "@/utils/rewritePresign";
@@ -7,7 +8,13 @@ import path from "path";
 import z from "zod";
 import { AlbumRepo } from "../albums/album.repo";
 import { PhotoRepo } from "./photo.repo";
-import { ConfirmDto, PresignDto, UpdatePhotoDto } from "./photo.schema";
+import {
+  ALLOWED_MIME,
+  ConfirmDto,
+  MAX_UPLOAD_BYTES,
+  PresignDto,
+  UpdatePhotoDto,
+} from "./photo.schema";
 
 const ORIGINAL_PREFIX = "albums";
 
@@ -38,40 +45,13 @@ export const PhotoService = {
       contentDisposition: "inline",
     });
 
-    console.log("[PRESIGN RAW]", raw); // <-- harus ada X-Amz-Algorithm
-
     const url =
       process.env.S3_TEST_REWRITE === "true" ? rewritePresignForTest(raw) : raw;
 
-    console.log("[PRESIGN AFTER REWRITE]", url);
-
-    // DEBUG: pastikan segmen bucket pada URL = ENV.S3_BUCKET
-    // {
-    //   const u = new URL(url);
-    //   const bucketFromUrl = decodeURIComponent(u.pathname.split("/")[1] || "");
-    //   if (bucketFromUrl !== ENV.S3_BUCKET) {
-    //     console.error("Bucket mismatch:", {
-    //       bucketFromUrl,
-    //       envBucket: ENV.S3_BUCKET,
-    //       url,
-    //     });
-    //     throw new Error(
-    //       `Bucket mismatch: presign URL uses "${bucketFromUrl}" but ENV.S3_BUCKET="${ENV.S3_BUCKET}"`
-    //     );
-    //   }
-    // }
-
-    // if (!url.includes("X-Amz-Algorithm")) {
-    //   console.error("[PRESIGN RAW]", raw);
-    //   console.error("[PRESIGN AFTER REWRITE]", url);
-    //   throw new Error("Presigned URL invalid (SigV4 params missing)");
-    // }
-
+    // JANGAN pernah melog URL presigned (mengandung signature).
     const isSigV4 = url.includes("X-Amz-Algorithm=AWS4-HMAC-SHA256");
     const isGateway = /[?&]sig=/.test(url);
     if (!isSigV4 && !isGateway) {
-      console.error("[PRESIGN RAW]", raw);
-      console.error("[PRESIGN AFTER REWRITE]", url);
       throw new Error("Presigned URL invalid (no recognizable signature)");
     }
 
@@ -82,13 +62,20 @@ export const PhotoService = {
     const album = await AlbumRepo.findById(input.albumId);
     if (!album) throw NotFound("Album tidak ditemukan");
 
-    // Hard policy: path harus sesuai album
-    if (
-      !new RegExp(`^${ORIGINAL_PREFIX}/${input.albumId}/original/`).test(
-        input.keyOriginal
-      )
-    ) {
-      throw new Error("invalid_original_key");
+    // Validasi ulang batas storage sebelum enqueue (defense in depth,
+    // tidak hanya bergantung pada validasi schema di layer route).
+    if (!ALLOWED_MIME.includes(input.mimeType as (typeof ALLOWED_MIME)[number])) {
+      throw BadRequest("Tipe file tidak diizinkan");
+    }
+    if (input.sizeBytes > MAX_UPLOAD_BYTES) {
+      throw BadRequest("Ukuran file melebihi batas maksimum (20MB)");
+    }
+
+    // Hard policy: path harus sesuai album.
+    // Gunakan perbandingan string biasa (hindari RegExp dari input mentah).
+    const expectedPrefix = `${ORIGINAL_PREFIX}/${input.albumId}/original/`;
+    if (!input.keyOriginal.startsWith(expectedPrefix)) {
+      throw BadRequest("invalid_original_key");
     }
 
     // Idempoten: cek apakah sudah ada photo dengan key yang sama di album ini
@@ -129,8 +116,7 @@ export const PhotoService = {
         sizeBytes: input.sizeBytes ?? null,
         caption: input.caption ?? null,
       });
-      console.log("Photo create:", photo);
-      console.log("Input:", input);
+      logger.debug({ photoId: photo.id, albumId: input.albumId }, "photo confirmed");
 
       // TODO: publish job ke Redis untuk generate thumbnail (worker Go)
       // // queue.add("thumbnail", { photoId: photo.id, keyOriginal: input.keyOriginal });
@@ -151,7 +137,7 @@ export const PhotoService = {
       );
       return photo;
     } catch (e: any) {
-      console.error("confirm() error:", e);
+      logger.error({ err: String(e?.message ?? e) }, "confirm() error");
       throw e; // biar error handler kamu tangkap
     }
   },

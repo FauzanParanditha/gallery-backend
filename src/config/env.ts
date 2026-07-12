@@ -30,6 +30,9 @@ const schema = z.object({
   // Cors
   CORS_ORIGIN: z.string(),
 
+  // Proxy: jumlah hop proxy tepercaya di depan aplikasi (Express trust proxy)
+  TRUST_PROXY: z.coerce.number().int().min(0).default(1),
+
   // Testing helpers
   S3_TEST_REWRITE: z.enum(["true", "false"]).default("false"),
 });

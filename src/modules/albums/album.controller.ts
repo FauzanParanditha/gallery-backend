@@ -29,12 +29,20 @@ export const AlbumController = {
     }
   },
   async detail(req: Request, res: Response) {
-    const data = await AlbumService.detail(req.params.id);
+    // Admin terautentikasi (via optionalAuth) boleh melihat detail lengkap
+    // (termasuk album belum terbit/privat). Pengunjung publik hanya mendapat
+    // respons aman melalui publicDetail.
+    const id = z.string().min(1).parse(req.params.id);
+    const isAdmin = Boolean((req as any).user?.id);
+    const data = isAdmin
+      ? await AlbumService.detail(id)
+      : await AlbumService.publicDetail(id);
     res.json({ data });
   },
   async update(req: Request, res: Response) {
+    const id = z.string().min(1).parse(req.params.id);
     const input = UpdateAlbumDto.parse(req.body);
-    const data = await AlbumService.update(req.params.id, input);
+    const data = await AlbumService.update(id, input);
     res.json({ data });
   },
   async remove(req: Request, res: Response) {

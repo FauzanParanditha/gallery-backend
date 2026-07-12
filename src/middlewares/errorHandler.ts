@@ -80,9 +80,10 @@ export function errorHandler(
       { rid, err: { name: err.name, message: err.message } },
       "JWT error"
     );
+    // Jangan bocorkan detail seperti "jwt expired" / "invalid signature".
     return res.status(401).json({
       error: "Unauthorized",
-      message: err.message,
+      message: "Unauthorized",
       requestId: rid,
     });
   }

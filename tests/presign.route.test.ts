@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 // 1) Mock AUTH & RATE LIMIT di path yang DIPAKAI router
 vi.mock("@/middlewares/authGuard", () => ({
   authGuard: (_req: any, _res: any, next: any) => next(), // bypass auth
+  optionalAuth: (_req: any, _res: any, next: any) => next(), // bypass optional auth
 }));
 vi.mock("@/middlewares/rateLimiter", () => ({
   authLimiter: (_req: any, _res: any, next: any) => next(), // bypass limiter

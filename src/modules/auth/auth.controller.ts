@@ -7,9 +7,7 @@ export const AuthController = {
   async login(req: Request, res: Response) {
     const { email, password } = LoginDto.parse(req.body);
     const ua = req.headers["user-agent"]?.toString();
-    const ip = (
-      req.headers["x-forwarded-for"] || req.socket.remoteAddress
-    )?.toString();
+    const ip = req.ip || req.socket.remoteAddress;
 
     const { user, access, refresh } = await AuthService.login(
       { email, password },
@@ -25,9 +23,7 @@ export const AuthController = {
       | string
       | undefined;
     const ua = req.headers["user-agent"]?.toString();
-    const ip = (
-      req.headers["x-forwarded-for"] || req.socket.remoteAddress
-    )?.toString();
+    const ip = req.ip || req.socket.remoteAddress;
 
     const {
       user,

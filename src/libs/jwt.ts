@@ -13,13 +13,19 @@ const REFRESH_TTL: SignOptions["expiresIn"] = (process.env.REFRESH_EXPIRES_IN ??
   "30d") as SignOptions["expiresIn"];
 
 export function signAccessToken(payload: JwtPayload) {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: ACCESS_TTL });
+  return jwt.sign(payload, JWT_SECRET, {
+    expiresIn: ACCESS_TTL,
+    algorithm: "HS256",
+  });
 }
 
 export function verifyAccessToken<T = JwtPayload>(token: string): T {
-  return jwt.verify(token, JWT_SECRET) as T;
+  return jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] }) as T;
 }
 
 export function signRefreshToken(payload: JwtPayload) {
-  return jwt.sign(payload, JWT_SECRET, { expiresIn: REFRESH_TTL });
+  return jwt.sign(payload, JWT_SECRET, {
+    expiresIn: REFRESH_TTL,
+    algorithm: "HS256",
+  });
 }
